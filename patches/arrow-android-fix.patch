@@ -1,0 +1,114 @@
+diff --git a/cpp/cmake_modules/ThirdpartyToolchain.cmake b/cpp/cmake_modules/ThirdpartyToolchain.cmake
+index 7fa4b66d4b..e290fe8671 100644
+--- a/cpp/cmake_modules/ThirdpartyToolchain.cmake
++++ b/cpp/cmake_modules/ThirdpartyToolchain.cmake
+@@ -955,6 +955,16 @@ if(CMAKE_TOOLCHAIN_FILE)
+   list(APPEND EP_COMMON_CMAKE_ARGS -DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE})
+ endif()
+ 
++# Android cross-compilation: pass ABI, PLATFORM, and STL to external projects
++if(ANDROID)
++  list(APPEND EP_COMMON_CMAKE_ARGS
++       -DANDROID_ABI=${ANDROID_ABI}
++       -DANDROID_PLATFORM=${ANDROID_PLATFORM}
++       -DANDROID_STL=${ANDROID_STL}
++       -DCMAKE_ANDROID_ARCH_ABI=${ANDROID_ABI}
++       -DCMAKE_ANDROID_NDK=${ANDROID_NDK})
++endif()
++
+ # and crosscompiling emulator (for try_run() )
+ if(CMAKE_CROSSCOMPILING_EMULATOR)
+   string(REPLACE ";" ${EP_LIST_SEPARATOR} EP_CMAKE_CROSSCOMPILING_EMULATOR
+diff --git a/cpp/src/arrow/acero/source_node.cc b/cpp/src/arrow/acero/source_node.cc
+index 0f58406760..cf68bfdcbe 100644
+--- a/cpp/src/arrow/acero/source_node.cc
++++ b/cpp/src/arrow/acero/source_node.cc
+@@ -407,7 +407,7 @@ struct SchemaSourceNode : public SourceNode {
+ struct RecordBatchReaderSourceNode : public SourceNode {
+   RecordBatchReaderSourceNode(ExecPlan* plan, std::shared_ptr<Schema> schema,
+                               arrow::AsyncGenerator<std::optional<ExecBatch>> generator)
+-      : SourceNode(plan, schema, generator) {}
++      : SourceNode(plan, schema, generator, Ordering::Implicit()) {}
+ 
+   static Result<ExecNode*> Make(ExecPlan* plan, std::vector<ExecNode*> inputs,
+                                 const ExecNodeOptions& options) {
+diff --git a/cpp/src/arrow/vendored/datetime/tz.cpp b/cpp/src/arrow/vendored/datetime/tz.cpp
+index 2cf6c62a84..761d986667 100644
+--- a/cpp/src/arrow/vendored/datetime/tz.cpp
++++ b/cpp/src/arrow/vendored/datetime/tz.cpp
+@@ -194,9 +194,10 @@ struct index_entry_t {
+ 
+ #ifdef _WIN32
+ static CONSTDATA char folder_delimiter = '\\';
+-#elif !defined(ANDROID) && !defined(__ANDROID__)
++#else
++// 所有非 Windows 平台（包括 Android）都使用 '/'
+ static CONSTDATA char folder_delimiter = '/';
+-#endif  // !defined(WIN32) && !defined(ANDROID) && !defined(__ANDROID__)
++#endif  // _WIN32
+ 
+ #if defined(__GNUC__) && __GNUC__ < 5
+    // GCC 4.9 Bug 61489 Wrong warning with -Wmissing-field-initializers
+@@ -555,9 +556,8 @@ get_tz_dir()
+ static_assert(min_year <= max_year, "Configuration error");
+ #endif
+ 
+-#if !defined(ANDROID) && !defined(__ANDROID__)
++// init_tzdb() 在所有平台上都有实现（包括 Android 的特殊实现）
+ static std::unique_ptr<tzdb> init_tzdb();
+-#endif // !defined(ANDROID) && !defined(__ANDROID__)
+ 
+ tzdb_list::~tzdb_list()
+ {
+@@ -616,7 +616,7 @@ get_tzdb_list()
+     return tz_db;
+ }
+ 
+-#if !defined(ANDROID) && !defined(__ANDROID__)
++// 辅助函数在所有平台都需要
+ inline
+ static
+ char
+@@ -645,7 +645,6 @@ get_alpha_word(std::istream& in)
+         s.push_back(static_cast<char>(in.get()));
+     return s;
+ }
+-#endif // !defined(ANDROID) && !defined(__ANDROID__)
+ 
+ inline
+ static
+@@ -656,7 +655,7 @@ is_prefix_of(std::string const& key, std::string const& value)
+     return key.compare(0, size, value, 0, size) == 0;
+ }
+ 
+-#if !defined(ANDROID) && !defined(__ANDROID__)
++// parse_month 在所有平台都需要
+ static
+ unsigned
+ parse_month(std::istream& in)
+@@ -676,7 +675,6 @@ parse_month(std::istream& in)
+         throw std::runtime_error("oops: bad month name: " + s);
+     return static_cast<unsigned>(++m);
+ }
+-#endif // !defined(ANDROID) && !defined(__ANDROID__)
+ 
+ #if !USE_OS_TZDB
+ 
+diff --git a/cpp/src/arrow/vendored/datetime/visibility.h b/cpp/src/arrow/vendored/datetime/visibility.h
+index 780c00d70b..9fbf32d37d 100644
+--- a/cpp/src/arrow/vendored/datetime/visibility.h
++++ b/cpp/src/arrow/vendored/datetime/visibility.h
+@@ -18,7 +18,12 @@
+ #pragma once
+ 
+ #ifndef _WIN32
+-#  define USE_OS_TZDB 1
++// Android 使用不同的时区数据格式，禁用 OS_TZDB
++#  if !defined(__ANDROID__)
++#    define USE_OS_TZDB 1
++#  else
++#    define USE_OS_TZDB 0
++#  endif
+ #endif
+ 
+ #if defined(ARROW_STATIC)

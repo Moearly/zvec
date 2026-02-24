@@ -3,7 +3,13 @@ include(${PROJECT_ROOT_DIR}/cmake/option.cmake)
 
 find_package(Threads REQUIRED)
 
-if(UNIX AND NOT APPLE)
+# 平台特定库配置
+if(ANDROID)
+    # Android 不需要 librt
+    set(LIB_RT "")
+    # Android 使用 log 库进行日志输出
+    find_library(ANDROID_LOG_LIB log)
+elseif(UNIX AND NOT APPLE)
     find_library(LIB_RT NAMES rt)
 else()
     set(LIB_RT "")
@@ -14,7 +20,12 @@ file(GLOB_RECURSE ALL_SRCS *.cc *.c *.h)
 
 set(EXTRA_LIBS ${CMAKE_THREAD_LIBS_INIT} ${CMAKE_DL_LIBS})
 
-if(UNIX AND NOT APPLE)
+# 添加平台特定库
+if(ANDROID)
+    if(ANDROID_LOG_LIB)
+        list(APPEND EXTRA_LIBS ${ANDROID_LOG_LIB})
+    endif()
+elseif(UNIX AND NOT APPLE)
     list(APPEND EXTRA_LIBS ${LIB_RT})
 endif()
 

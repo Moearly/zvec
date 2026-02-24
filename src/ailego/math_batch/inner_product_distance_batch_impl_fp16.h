@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <array>
 #include <vector>
 #include <ailego/math/matrix_utility.i>
 #include <ailego/utility/math_helper.h>

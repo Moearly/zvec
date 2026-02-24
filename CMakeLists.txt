@@ -3,8 +3,40 @@ cmake_policy(SET CMP0077 NEW)
 project(zvec)
 set(CC_CXX_STANDARD 17)
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Werror=return-type")
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Werror=return-type")
+# ============================================================
+# Android 平台检测与配置
+# ============================================================
+if(ANDROID)
+    message(STATUS "")
+    message(STATUS "======================================")
+    message(STATUS "  Building Zvec for Android")
+    message(STATUS "======================================")
+    message(STATUS "  ANDROID_ABI: ${ANDROID_ABI}")
+    message(STATUS "  ANDROID_PLATFORM: ${ANDROID_PLATFORM}")
+    message(STATUS "  ANDROID_STL: ${ANDROID_STL}")
+    message(STATUS "======================================")
+    message(STATUS "")
+    
+    # Android 特定编译选项
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    
+    # 查找 Android 日志库
+    find_library(ANDROID_LOG_LIB log)
+    if(ANDROID_LOG_LIB)
+        message(STATUS "Found Android log library: ${ANDROID_LOG_LIB}")
+    endif()
+    
+    # 禁用一些在 Android 上不需要的功能
+    set(BUILD_PYTHON_BINDINGS OFF CACHE BOOL "" FORCE)
+    set(BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+    
+    # Android 不支持某些警告选项，调整编译标志
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall")
+else()
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Werror=return-type")
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Werror=return-type")
+endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--no-as-needed")
@@ -30,7 +62,11 @@ message(STATUS "BUILD_TOOLS:${BUILD_TOOLS}")
 
 cc_directory(thirdparty)
 cc_directories(src)
-cc_directories(tests)
+
+# 仅在启用测试时包含 tests 目录
+if(BUILD_TESTING)
+    cc_directories(tests)
+endif()
 
 if(BUILD_TOOLS)
     cc_directories(tools)

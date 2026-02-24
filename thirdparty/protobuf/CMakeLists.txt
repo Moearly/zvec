@@ -13,14 +13,19 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         -Wno-invalid-noreturn 
         -Wno-unused-function
     )
-    target_compile_options(libprotoc PRIVATE 
-        -Wno-unused-private-field 
-        -Wno-unused-function
-    )
-    target_compile_options(protoc PRIVATE 
-        -Wno-unused-private-field 
-        -Wno-unused-function
-    )
+    # 交叉编译时 libprotoc 和 protoc 可能不会被构建
+    if(TARGET libprotoc)
+        target_compile_options(libprotoc PRIVATE 
+            -Wno-unused-private-field 
+            -Wno-unused-function
+        )
+    endif()
+    if(TARGET protoc)
+        target_compile_options(protoc PRIVATE 
+            -Wno-unused-private-field 
+            -Wno-unused-function
+        )
+    endif()
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(libprotobuf PRIVATE 
         -Wno-deprecated-declarations 
@@ -30,18 +35,23 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         -Wno-return-type
         -Wno-stringop-overflow
     )
-    target_compile_options(libprotoc PRIVATE 
-        -Wno-unused-private-field 
-        -Wno-unused-function
-        -Wno-unused-but-set-variable
-        -Wno-sign-compare
-    )
-    target_compile_options(protoc PRIVATE 
-        -Wno-unused-private-field 
-        -Wno-unused-function
-        -Wno-unused-but-set-variable
-        -Wno-sign-compare
-    )
+    # 交叉编译时 libprotoc 和 protoc 可能不会被构建
+    if(TARGET libprotoc)
+        target_compile_options(libprotoc PRIVATE 
+            -Wno-unused-private-field 
+            -Wno-unused-function
+            -Wno-unused-but-set-variable
+            -Wno-sign-compare
+        )
+    endif()
+    if(TARGET protoc)
+        target_compile_options(protoc PRIVATE 
+            -Wno-unused-private-field 
+            -Wno-unused-function
+            -Wno-unused-but-set-variable
+            -Wno-sign-compare
+        )
+    endif()
 endif()
 
 get_target_property(libprotobuf_SOURCE_DIR libprotobuf SOURCE_DIR)
@@ -60,3 +70,18 @@ set(PROTOBUF_LITE_LIBRARIES $<TARGET_FILE:libprotobuf-lite> PARENT_SCOPE)
 set(PROTOBUF_PROTOC_LIBRARY $<TARGET_FILE:libprotoc> PARENT_SCOPE)
 set(PROTOBUF_PROTOC_LIBRARIES $<TARGET_FILE:libprotoc> PARENT_SCOPE)
 set(PROTOBUF_PROTOC_EXECUTABLE $<TARGET_FILE:protoc> PARENT_SCOPE)
+
+# 为交叉编译提供备选的 protoc 路径设置
+if(TARGET protoc)
+    set(PROTOBUF_PROTOC_EXECUTABLE $<TARGET_FILE:protoc> PARENT_SCOPE)
+else()
+    # 使用预设的 host protoc (通过 CC_PROTOBUF_PROTOC_ 变量)
+    if(DEFINED CC_PROTOBUF_PROTOC_)
+        set(PROTOBUF_PROTOC_EXECUTABLE ${CC_PROTOBUF_PROTOC_} PARENT_SCOPE)
+    endif()
+endif()
+
+if(TARGET libprotoc)
+    set(PROTOBUF_PROTOC_LIBRARY $<TARGET_FILE:libprotoc> PARENT_SCOPE)
+    set(PROTOBUF_PROTOC_LIBRARIES $<TARGET_FILE:libprotoc> PARENT_SCOPE)
+endif()

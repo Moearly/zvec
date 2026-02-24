@@ -20,7 +20,11 @@
 #else
 #include <sys/stat.h>
 #include <sys/syscall.h>
+// Android 上 backtrace() 在 API 33 之前不可用
+#if !defined(__ANDROID__)
 #include <execinfo.h>
+#define HAVE_BACKTRACE 1
+#endif
 #include <pthread.h>
 #include <unistd.h>
 #endif
@@ -113,6 +117,7 @@ uint32_t ProcessHelper::ParentPid(void) {
 }
 
 size_t ProcessHelper::BackTrace(void **buf, size_t size) {
+#if defined(HAVE_BACKTRACE)
   size = backtrace(buf, size);
 
   if (size != 0) {
@@ -123,6 +128,12 @@ size_t ProcessHelper::BackTrace(void **buf, size_t size) {
     }
   }
   return size;
+#else
+  // Android 上不支持 backtrace
+  (void)buf;
+  (void)size;
+  return 0;
+#endif
 }
 
 bool ProcessHelper::IsExist(uint32_t pid) {
@@ -130,6 +141,12 @@ bool ProcessHelper::IsExist(uint32_t pid) {
 }
 
 void ProcessHelper::Daemon(const char *out, const char *err) {
+#if defined(__ANDROID__)
+  // Android 不支持传统的 daemon 模式，跳过
+  (void)out;
+  (void)err;
+  return;
+#else
   // Fork off the parent process
   pid_t pid = fork();
   if (pid < 0) {
@@ -174,21 +191,25 @@ void ProcessHelper::Daemon(const char *out, const char *err) {
     close(x);
   }
 
-  stdin = nullptr;
-  stdout = nullptr;
-  stderr = nullptr;
+  // 使用 freopen 重定向标准流
+  freopen("/dev/null", "r", stdin);
 
   // Redirect standard output
   if (out) {
-    stdout = fopen(out, "w+");
+    freopen(out, "w+", stdout);
+  } else {
+    freopen("/dev/null", "w", stdout);
   }
 
   // Redirect standard error
   if (err) {
-    stderr = fopen(err, "w+");
+    freopen(err, "w+", stderr);
   } else if (out) {
-    stderr = fopen(out, "w+");
+    freopen(out, "w+", stderr);
+  } else {
+    freopen("/dev/null", "w", stderr);
   }
+#endif
 }
 
 void ProcessHelper::RegisterSignal(int sig, void f(int)) {
